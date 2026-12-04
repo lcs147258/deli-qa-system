@@ -1,11 +1,11 @@
 # backend/faq/bm25_search.py
 # BM25 热路径（迁移自 mysql_qa/retrieval/bm25_search.py）：
-# 答案缓存 -> 去标点精确匹配 -> softmax / 唯一正分命中 -> 否则交 RAG。
+# 答案缓存 -> 去标点精确匹配 -> softmax / 唯一正分且查询词⊆问句 -> 否则交 RAG。
 #
 # 为何不只靠全量 softmax：价目类 FAQ 大量共享「多少钱」，softmax 会被摊薄，
 # 连「猪肝多少钱」对「猪肝多少钱？」也只有 ~0.80（阈值 0.85）——漏报后若 RAG
-# 对短问/长表也低置信，就会错误转人工。精确匹配与「唯一正分」在保持精确率优先
-# 的前提下补回这类漏报（「鸡胗新鲜吗」等多正分歧义问仍走 RAG）。
+# 对短问/长表也低置信，就会错误转人工。精确匹配与「唯一正分+词覆盖」在保持
+# 精确率优先的前提下补回短品名漏报；多正分歧义或带无关修饰词的问法仍走 RAG。
 
 import re
 
@@ -133,11 +133,18 @@ class BM25Search:
                     query, self.original_questions[best_idx], best_score,
                     "softmax")
 
-            # 3) 唯一正分：语料里只有一条题对查询有 BM25 贡献（如「猪肝」）
-            #    多条正分（如「鸡胗新鲜吗」同时碰到价格/鸡种题）仍交 RAG，避免答非所问
+            # 3) 唯一正分 + 查询词 ⊆ 命中问句：
+            #    「猪肝」可命中唯一的「猪肝多少钱？」；但「猪肝好吃吗/怎么保存」里
+            #    多出来的词若不在该问句中，即使语料无竞争正分也绝不直答（交 RAG）。
             positive = np.asarray(scores) > 1e-9
+            best_question_tokens = set(self.questions[best_idx])
+            query_covered = bool(query_tokens) and all(
+                tok in best_question_tokens for tok in query_tokens
+                if tok.strip() and not _FAQ_PUNCT_RE.fullmatch(tok)
+            )
             if (int(positive.sum()) == 1
-                    and float(scores[best_idx]) >= _UNIQUE_HIT_MIN_RAW):
+                    and float(scores[best_idx]) >= _UNIQUE_HIT_MIN_RAW
+                    and query_covered):
                 return self._return_hit(
                     query, self.original_questions[best_idx], best_score,
                     "unique_positive")
