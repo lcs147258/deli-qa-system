@@ -3,6 +3,8 @@
 # faq 问答对 / conversations 会话历史 / knowledge_pending 待补充队列。
 # 改造点：配置走 Settings；连接惰性建立且失败不阻断 Web 服务启动（FAQ 通道降级为不可用）。
 
+import functools
+import threading
 import time
 import uuid
 
@@ -14,6 +16,24 @@ from backend.core.logger import get_logger
 logger = get_logger(__name__)
 
 
+def _locked(func):
+    """串行化 DB 访问。
+
+    pymysql 的 Connection 不是线程安全的，而本客户端是**单例**，
+    /api/query 与 WS 流式都走 `asyncio.to_thread` 把同步调用丢进线程池——
+    并发请求会同时复用同一个连接，实测出现 `insert_conversation_failed | error="(0, '')"`，
+    会话历史写丢，进而让依赖历史的多轮指代消解失效。
+    这里用可重入锁把 DB 操作串行化：写历史是毫秒级，代价可接受。
+    """
+
+    @functools.wraps(func)
+    def wrapper(self, *args, **kwargs):
+        with self._lock:
+            return func(self, *args, **kwargs)
+
+    return wrapper
+
+
 class MySQLClient:
     """封装连接、建表、FAQ 导入/查询、会话历史、待补充队列入库。"""
 
@@ -21,6 +41,7 @@ class MySQLClient:
 
     def __init__(self):
         self.settings = get_settings()
+        self._lock = threading.RLock()
         self.connection = None
         self.cursor = None
         self.available = False
@@ -51,6 +72,7 @@ class MySQLClient:
 
     # ── 建表（幂等）──────────────────────────────────────────
 
+    @_locked
     def ensure_tables(self) -> None:
         """创建本系统使用的三张表（均 IF NOT EXISTS，可重复执行）。"""
         if not self._ensure_alive():
@@ -90,6 +112,7 @@ class MySQLClient:
         except pymysql.MySQLError as e:
             logger.error("mysql.ensure_tables_failed", error=str(e))
 
+    @_locked
     def create_table(self):
         """兼容旧初始化脚本的方法名（仅建 faq 表）。"""
         if not self._ensure_alive():
@@ -108,6 +131,7 @@ class MySQLClient:
 
     # ── FAQ 数据导入 ─────────────────────────────────────────
 
+    @_locked
     def insert_data(self, csv_path):
         """从 CSV 批量导入问答对（表头：分类,问题,答案）。%s 占位防注入。"""
         import pandas as pd
@@ -128,6 +152,7 @@ class MySQLClient:
             logger.error("mysql.faq_import_failed", error=str(e))
             raise
 
+    @_locked
     def insert_missing(self, csv_path) -> int:
         """以 CSV 为事实源按 question 差异同步：插入新问题、更新答案有变化的旧问题。
         返回 (新增条数, 更新条数)。"""
@@ -163,12 +188,17 @@ class MySQLClient:
 
     # ── FAQ 查询（BM25 语料）─────────────────────────────────
 
+    @_locked
     def fetch_questions(self):
         if not self._ensure_alive():
             return ()
-        self.cursor.execute('select question from faq')
+        # ORDER BY question：question 是 FAQ 自然唯一键，保证取出的行顺序
+        # 跨重启确定不变。否则 bm25_search 的语料 md5 版本号会随行序漂移，
+        # 导致答案缓存版本每次启动都变、缓存永远冷启动。
+        self.cursor.execute('select question from faq order by question')
         return self.cursor.fetchall()
 
+    @_locked
     def fetch_answer(self, question):
         if not self._ensure_alive():
             return None
@@ -176,6 +206,7 @@ class MySQLClient:
         row = self.cursor.fetchone()
         return row[0] if row else None
 
+    @_locked
     def count(self):
         if not self._ensure_alive():
             return 0
@@ -184,6 +215,7 @@ class MySQLClient:
 
     # ── 会话历史（服务前端 /api/history，保留最近 5 轮）──────
 
+    @_locked
     def fetch_recent_history(self, session_id, limit=5):
         """返回最近 limit 轮问答，按时间正序。"""
         if not self._ensure_alive():
@@ -200,6 +232,7 @@ class MySQLClient:
             logger.error("mysql.fetch_history_failed", error=str(e))
             return []
 
+    @_locked
     def insert_conversation(self, session_id, question, answer, keep_rounds=5):
         """插入一轮对话并只保留最近 keep_rounds 轮。失败静默回滚。"""
         if not self._ensure_alive():
@@ -225,6 +258,7 @@ class MySQLClient:
             logger.error("mysql.insert_conversation_failed", error=str(e))
             self.connection.rollback()
 
+    @_locked
     def clear_history(self, session_id) -> bool:
         if not self._ensure_alive():
             return False
@@ -240,6 +274,7 @@ class MySQLClient:
 
     # ── 待补充队列（低置信问题人工补充知识库）────────────────
 
+    @_locked
     def insert_pending(self, question: str, answer: str = "", confidence: float = 0.0):
         """低置信问答入队，幂等（同问题仅留一条）。失败静默。"""
         if not self._ensure_alive():
@@ -262,6 +297,7 @@ class MySQLClient:
             except Exception:
                 pass
 
+    @_locked
     def close(self):
         try:
             if self.cursor:

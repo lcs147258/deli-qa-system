@@ -1,5 +1,5 @@
 {
-  "_name_or_path": "E:\\\u4e09\u4e2a\u9879\u76ee\\05_EduRAG \u9879\u76ee\\04-\u4ee3\u7801\\deli_qa_system\\rag_qa\\models\\bert_query_classifier",
+  "_name_or_path": "E:/edurag_models/bert-base-chinese",
   "architectures": [
     "BertForSequenceClassification"
   ],

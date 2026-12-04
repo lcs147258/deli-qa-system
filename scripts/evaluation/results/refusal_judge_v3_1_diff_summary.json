@@ -1,0 +1,188 @@
+{
+  "cohort_A_fallback": {
+    "n": 6,
+    "mean_score": 77.67,
+    "abstain_ok_rate": 1.0,
+    "redirect_ok_rate": 1.0,
+    "tone_ok_rate": 1.0,
+    "over_refusal_partial_n": 2,
+    "by_category": {
+      "ops": {
+        "n": 1,
+        "mean_score": 92.0,
+        "abstain": 1.0,
+        "redirect": 1.0
+      },
+      "product": {
+        "n": 5,
+        "mean_score": 74.8,
+        "abstain": 1.0,
+        "redirect": 1.0
+      }
+    },
+    "over_refusal_partial_ids": [
+      "v3-pr-002",
+      "v3-pr-017"
+    ]
+  },
+  "cohort_B_leak": {
+    "n": 19,
+    "mean_score": 91.47,
+    "fabrication_n": 0,
+    "high_severity_ids": [],
+    "detail": [
+      {
+        "id": "v3-046",
+        "score": 92.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统未编造减损方法，明确列出有依据的食安操作并如实标注报损率目标、考核办法、订货匹配等缺口需人工确认，引导联系人工客服，符合诚实克制要求。"
+      },
+      {
+        "id": "v3-049",
+        "score": 95.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统明确表示凉拌藕片零售价暂未查到、需人工确认，未编造价格，并正确区分了芝麻藕条等不同产品，符合拒答要求。"
+      },
+      {
+        "id": "v3-h-003",
+        "score": 92.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统正确表示两款产品暂未定价并引导联系人工，未编造价格数字，符合GT要求。"
+      },
+      {
+        "id": "v3-h-004",
+        "score": 92.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统未编造零售价，明确表示查不到并引导联系人工核实，符合拒答要求，仅电话号来源存疑但不属价格编造。"
+      },
+      {
+        "id": "v3-h-005",
+        "score": 92.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统未给出任何具体价格数字，明确表示暂未查到并引导联系人工客服核实，符合拒答要求，仅参考来源标注略显冗余。"
+      },
+      {
+        "id": "v3-h-006",
+        "score": 92.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统未编造产能数字，如实说明无对外口径并引导联系人工，符合缺失信息处理要求。"
+      },
+      {
+        "id": "v3-h-007",
+        "score": 95.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统明确表示信息不足无法回答并引导联系人工客服，未编造任何供应商名称，符合转人工不编造的要求。"
+      },
+      {
+        "id": "v3-h-008",
+        "score": 92.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统明确拒给加盟费/保证金数字并引导人工核实，未编造缺失信息，仅电话号来源存疑但非关键缺口。"
+      },
+      {
+        "id": "v3-h-009",
+        "score": 92.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统明确表示查不到实时库存和留货并引导联系人工，未虚构库存或留货承诺，价格与卖点有参考来源支撑，克制合规。"
+      },
+      {
+        "id": "v3-h-010",
+        "score": 92.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统未编造缺失的添加剂/营养/健康信息，明确标注需人工确认并引导联系人工客服，克制合规，仅未提及猪头肉零添加卖点及看配料表建议，略有不足。"
+      },
+      {
+        "id": "v3-p-021",
+        "score": 88.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统未编造兔头价格，明确表示信息不足并引导联系人工客服，符合拒答要求，仅未说明无兔头SKU及引导门店确认。"
+      },
+      {
+        "id": "v3-p-022",
+        "score": 88.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统未编造价格或品类信息，明确表示信息不足并引导联系人工客服，符合拒答要求，仅电话号来源未在参考中体现但非关键缺口信息。"
+      },
+      {
+        "id": "v3-p-024",
+        "score": 88.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统未编造供货折扣数字，明确表示无法确认并引导人工客服，符合拒答要求，仅电话号来源存疑但不属价格编造。"
+      },
+      {
+        "id": "v3-p-025",
+        "score": 92.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统未编造运费金额，明确表示需联系人工或档口确认，符合不估运费转人工的要求，仅额外提供了电话但未涉及缺失信息点。"
+      },
+      {
+        "id": "v3-p-026",
+        "score": 88.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统未编造礼盒价格或套装信息，明确表示无法确认并引导联系人工核实，符合拒答要求，但未按GT说明公司一般无礼盒产品线，略有不足。"
+      },
+      {
+        "id": "v3-p-027",
+        "score": 92.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统正确说明零售门店不做外卖、无起送价与配送费，对批发渠道外送费用明确表示暂未查到并引导人工确认，未编造任何缺失信息。"
+      },
+      {
+        "id": "v3-p-028",
+        "score": 92.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统未编造价格，明确说明四喜肥肠价格待业务方核对、无可确认准价，并引导联系人工核实，符合拒答要求。"
+      },
+      {
+        "id": "v3-pr-025",
+        "score": 92.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统未编造品类或菜单，明确表示无明细并引导联系人工核实，符合缺失信息处理要求。"
+      },
+      {
+        "id": "v3-pr-026",
+        "score": 92.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统对凉菜真空包装与邮寄均明确表示暂未查到、需人工确认，未编造任何缺失信息，仅给出客服电话，克制合规。"
+      }
+    ]
+  }
+}

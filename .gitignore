@@ -2,6 +2,7 @@
 .env
 .env.local
 .env.*.local
+.env.docker
 *.secret
 
 # ── Python ──
@@ -36,3 +37,29 @@ docs/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# ── 个人资料 / 面试材料（不随项目上传）──
+LiHongxu-Resume-*
+_resume_v2_p*.png
+_photo0.png
+_new_p3.png
+_preview_p3.png
+avatar.png
+generate_resume.py
+简历*.md
+模拟面试复盘*.md
+面试演示/
+_sync_backup_*/
+_归档_旧版本文档/
+
+# ── 项目副本 / 其他独立项目 ──
+deli-qa-system/
+deli-qa-system-1/
+waimai_bert_project/
+
+# ── 模型备份 / 临时产物 ──
+models/classifier/bert_query_classifier_bak_*/
+output/
+tmp_eval/
+*.bak
+菜单产品信息表_备份_*.xlsx

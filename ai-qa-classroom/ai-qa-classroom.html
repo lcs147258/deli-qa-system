@@ -152,7 +152,7 @@
       <p>小管家先翻翻问答本：这问题以前答过吗？答过就原样秒回，不用惊动老师。</p>
       <div class="note">
         <svg width="14" height="14" viewBox="0 0 24 24"><path d="M6 3v18" stroke="#a0937c" stroke-width="2" stroke-linecap="round"/><path d="M6 4h13l-3.5 4L19 12H6z" fill="#a0937c"/></svg>
-        <span>大人看这里：FAQ 热路径 = jieba 领域词 + BM25 + softmax；MySQL 存 59 条问答、Redis 缓存（deli: 前缀），相似度 ≥ 0.85 直接答，零 LLM 调用</span>
+        <span>大人看这里：FAQ 热路径 = jieba 领域词 + BM25 + softmax；MySQL 存 96 条问答、Redis 缓存（deli: 前缀），相似度 ≥ 0.85 直接答，零 LLM 调用</span>
       </div>
     </div>
   </div>
@@ -195,7 +195,7 @@
       <p>小猎犬“嗖”地钻进图书馆，既按意思又按字眼，抱回 10 个小片段，再拼成完整篇章。</p>
       <div class="note">
         <svg width="14" height="14" viewBox="0 0 24 24"><path d="M6 3v18" stroke="#a0937c" stroke-width="2" stroke-linecap="round"/><path d="M6 4h13l-3.5 4L19 12H6z" fill="#a0937c"/></svg>
-        <span>大人看这里：BGE-M3（dense 1024 + sparse）→ Milvus 2.5.4 混合检索 WeightedRanker(0.7, 0.3)；300 字子块命中 → 回升 1200 字父块（Small-to-Big 父子分块）</span>
+        <span>大人看这里：ParadeDB（PostgreSQL 17）单容器——pgvector HNSW 稠密 + pg_search BM25 稀疏（Lindera 中文分词），双路在一条 SQL 内 RRF 融合（k=60）；embedding 走 SiliconFlow bge-m3（1024 维，可切本地 bge-small 512 维）；300 字子块命中 → 回升 1200 字父块（Small-to-Big）</span>
       </div>
     </div>
   </div>
@@ -210,7 +210,7 @@
       <p>要是连 0.45 的把握都没有 → 绝不瞎猜，给你人工电话，问题还记进“待补充清单”。</p>
       <div class="note">
         <svg width="14" height="14" viewBox="0 0 24 24"><path d="M6 3v18" stroke="#a0937c" stroke-width="2" stroke-linecap="round"/><path d="M6 4h13l-3.5 4L19 12H6z" fill="#a0937c"/></svg>
-        <span>大人看这里：bge-reranker-large（CrossEncoder）父块精排取 3、低于 0.05 丢弃；top1 ≥ 0.45 放行，&lt; 0.45 走固定话术（不调 LLM，食品安全零幻觉）+ 入 pending 待补充队列</span>
+        <span>大人看这里：精排走 SiliconFlow bge-reranker-v2-m3 云 API（零内存，可切本地 bge-reranker-large；API 故障自动按 RRF 名次兜底），父块精排取 3、低于 0.05 丢弃；top1 ≥ 0.45 放行，&lt; 0.45 固定话术转人工（不调 LLM，食品安全零幻觉）+ 入 pending 队列</span>
       </div>
     </div>
   </div>

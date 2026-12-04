@@ -131,6 +131,7 @@ async def query(request: QueryRequest):
         return {
             "answer": answer,
             "is_streaming": False,
+            "sources": ["门店常见问题库"],
             "session_id": session_id,
             "processing_time": time.time() - start_time,
         }
@@ -197,8 +198,10 @@ async def websocket_endpoint(websocket: WebSocket):
                 await send({"type": "token", "token": answer,
                             "session_id": session_id})
 
+            # end 事件下发结构化来源：前端据此渲染「数据来源」标注条
             await send({"type": "end", "session_id": session_id,
                         "is_complete": True,
+                        "sources": final.get("sources", []),
                         "processing_time": time.time() - start_time})
             break
 

@@ -19,6 +19,18 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+# ── 环境兼容性修正（勿删）─────────────────────────────────────
+# langchain_text_splitters/__init__.py 会尝试导入可选依赖 sentence_transformers，
+# 后者再拉起 pandas -> pandas.compat.pyarrow -> pyarrow。
+# 在本机 conda env(szai5) 下，这条导入链加载 pyarrow DLL 会触发
+#   "Windows fatal exception: access violation"（段错误 139），进程直接崩溃。
+# 提前独立 import pandas 让其进入 sys.modules 缓存，即可绕开该崩溃路径。
+# 注意：单独 import pandas 是正常的，只有经由 sentence_transformers 那条链才会崩。
+try:
+    import pandas  # noqa: F401
+except Exception:
+    pass
+
 from backend.config import get_settings
 from backend.core.embeddings import get_embedder
 from backend.core.knowledge_base import (

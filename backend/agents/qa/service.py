@@ -7,17 +7,19 @@
 # 流程：
 #   用户问题
 #     ├─ ① FAQ 热路径（BM25 >= 0.85 直答，不走向量）
-#     ├─ ② 意图判定（规则 -> 熟食 BERT 二分类）
+#     ├─ ② 多轮指代消解（有历史 + 指代词 + 短追问才触发，失败回退原句）
+#     ├─ ③ 意图判定（规则 -> 熟食 BERT 二分类）
 #     │     └─ 通用 GENERAL            -> LLM 寒暄直答
-#     └─ ③ 专业问题 -> LLM 四策略选择器（直接/HyDE/子查询/回溯）
+#     └─ ④ 专业问题 -> LLM 四策略选择器（直接/HyDE/子查询/回溯）
 #           -> BGE-M3 子块混合召回 -> 父块回升（Small-to-Big）-> BGE 父块精排
-#                 ├─ 高置信 -> LLM 严格按知识库生成（流式，附参考来源）
+#                 ├─ 高置信 -> LLM 严格按知识库生成（流式，来源经 sources 字段下发前端标注）
 #                 └─ 低置信 -> 固定转人工话术（不调 LLM）+ 入待补充队列
 #     └─ ④ 会话历史落 MySQL conversations（最近 5 轮）
 #
 # 食品安全红线：低置信绝不调通用 LLM 硬答；不泄露内部配方/成本。
 
 import asyncio
+import re
 from datetime import datetime
 from typing import AsyncIterator, Optional
 
@@ -26,6 +28,7 @@ from backend.agents.qa.prompts import (
     GENERAL_ANSWER_PROMPT,
     HYDE_PROMPT,
     MULTI_QUERY_REWRITE_PROMPT,
+    PARTIAL_ANSWER_PROMPT,
     RAG_ANSWER_PROMPT,
     SYSTEM_PROMPT,
 )
@@ -33,7 +36,7 @@ from backend.config import get_settings
 from backend.core.logger import get_logger
 from backend.core.pending import enqueue_pending
 from backend.core.query_classifier import LABEL_GENERAL, classify_query
-from backend.core.reranker import rerank_parents, retrieve
+from backend.core.reranker import rerank_parents, retrieve, retrieve_multi
 from backend.core.strategy_selector import (
     BACKTRACK,
     DIRECT,
@@ -69,11 +72,81 @@ _GENERAL_KEYWORDS = (
 )
 # 命中即确认专业问题，跳过 BERT（走 RAG 是食品安全场景的安全方向）
 _SPECIALIZED_KEYWORDS = (
-    "多少钱", "价格", "价目", "一斤", "半斤", "克重", "规格", "批发价", "零售价",
-    "酱鸭", "卤味", "熟食", "凉菜", "猪头肉", "鸡爪", "桶子鸡", "调味料汁", "红油",
+    "多少钱", "价格", "价目", "什么价", "啥价", "多钱", "咋卖", "怎么卖",
+    "一斤", "半斤", "克重", "规格", "批发价", "零售价",
+    # ⚠️ 原含 "桶子鸡"：全库（md/FAQ/菜单）检索不到这个产品，2026-10-16 移除。
+    # 留着它只会把"桶子鸡怎么卖的"硬拽进 RAG，召回的却是"鸭5桶鸭鸡"的别名块
+    # （只因都带"桶…鸡"），白跑一次检索还得兜底话术。分词词典里仍保留该词。
+    # ⚠️ 2026-10-19：商品/类目名（酱鸭/卤味/熟食/凉菜/猪头肉/鸡爪/料汁/红油）
+    # 已移至下方 _PRODUCT_KEYWORDS，不再"命中即专业"——见该处说明。
+    # ⚠️ 原为 "调味料汁"：产品系列叫"调味料系列"、产品叫"五香料汁"，这个拼接串
+    # 在任何真实 query 里都不会出现，等于该关键词从未生效。2026-10-16 修正为 "料汁"。
     "冷藏", "冷冻", "冷链", "温度", "消毒", "效期", "留样", "陈列", "保质期",
+    # 口语化保质期说法：BERT 会把"五香料汁一桶能放多久"判成闲聊(general 0.98)导致
+    # 完全不检索，靠规则兜住这类问法比加训练样本便宜。
+    "能放多久", "放多久", "能放几天", "存放多久", "过期", "变质",
+    "过敏原", "配料表", "营养成分",
     "贮存", "加热", "中心温度", "报损", "卫生", "操作规范", "记录", "灭蝇", "洗手",
+    # 国标/标准类问法：BERT 会把"GB31654 是管什么的"判成闲聊(general)导致完全不检索，
+    # 而 GB 文档就在库里。数字标准号与"国标/标准"一起兜住这类问法。
+    "gb", "国标", "标准", "31654", "31605",
+    # 人员资质类：用户说"从业人员健康证明"，库里写"员工持有效健康证明"，措辞不一致
+    "健康证", "健康证明", "从业人员", "体检",
+    # 食安投诉与交叉污染：这些被 BERT 判成闲聊的代价最大——
+    # 实测"客人说吃了拉肚子怎么处理"走了闲聊通道，答成"先让客人多喝温水"，
+    # 而文档明确要求"安抚 + 保留凭证 + 联系门店，不随意下结论"。
+    # 食安方向的兜底宁可判成专业问题走 RAG，也不能掉进闲聊。
+    "生熟", "交叉污染", "拉肚子", "腹泻", "肚子疼", "不舒服",
+    "食物中毒", "中毒", "投诉", "索赔", "老鼠", "防鼠", "虫害",
+    "掉地", "落地", "污染",
     "加盟", "配送", "订货", "门店", "巡店", "供应商", "证照", "营业", "员工",
+)
+
+# ── 商品/类目名：只说明"提到了我们的商品"，不等于"在问商品的事" ──────
+# 陈述句里随口提到品名（"我今天吃了一个虎皮鸡爪，很好吃"）不该被当成专业
+# 咨询去白跑一遍 RAG。故商品名不再"命中即专业"：必须同时出现诉求/疑问信号
+# （"虎皮鸡爪怎么卖"）才判专业，否则放行给 BERT 判闲聊。
+# 仍留在 _SPECIALIZED_KEYWORDS 里的是诉求/食安/标准/资质类——这句话本身
+# 就是在问业务，命中即专业仍是对的（食安方向宁可走 RAG，也不能掉进闲聊）。
+_PRODUCT_KEYWORDS = (
+    "酱鸭", "卤味", "熟食", "凉菜", "猪头肉", "鸡爪", "料汁", "红油",
+)
+
+# 诉求/疑问信号：用来判断"提到商品"是否等于"在问商品"
+_DEMAND_HINTS = (
+    "多少", "怎么", "怎样", "如何", "哪里", "哪个", "哪种", "哪款",
+    "有没有", "有吗", "能不能", "可不可以", "是不是", "贵不贵",
+    "介绍", "说说", "讲讲", "咨询", "问一下", "了解一下",
+    "吗", "呢", "？", "?",
+)
+# 「X是什么」式定义提问：BERT 对这一类判定不稳定——实测「麻辣小鱼是什么」判专业
+# (rag 0.93)、「花鲤王是什么」「陈捌肠是什么」却被判闲聊(general≈1.0)导致完全不检索，
+# 直接回"没听过这个名字"。用不含人称/指示代词的短定义句式兜住产品名问法；
+# 代价可控：最坏情况是多走一次 RAG 拿兜底话术，不会出现食安/价格幻觉。
+# 排除"你/我/这/那"是为了不误伤"你是什么""这是什么"这类真闲聊
+# （"你是什么"另有 _GENERAL_EXACT 兜底）。
+_DEFINITION_RE = re.compile(
+    r"^[^你我他她它咱您这那，,。？?\s]{2,12}"
+    r"(是什么|是啥|是什么东西|是啥东西)[？?]?$")
+
+
+# 多轮指代词：短追问里出现这些词，说明主语依赖上一轮
+_COREF_HINTS = (
+    "它", "它们", "这个", "这款", "这种", "那款", "那个", "那种",
+    "同上", "那它", "这货", "那个产品", "这个产品", "这款产品",
+)
+# 省略式追问："那猪蹄呢？""这个多少钱？"——主语是上文，疑问词在句尾（仅用于日志判定）
+_COREF_ELLIPSIS_RE = re.compile(
+    r"^[那这][^\s，,。？?]{0,10}(呢|怎么样|咋样|如何|多少钱|保质期|几天)[？?]?$")
+# 触发消解的最大追问长度。放宽到 15 字的实测依据：真实多轮里大量是
+# "需要什么条件""那供货是怎么供的""费用大概多少钱"这类**主语完全省略**的短追问，
+# 只认指代词（它/这个）会漏掉它们，导致掉进闲聊或硬兜底。
+# 超过这个长度的句子通常自带实体，交给常规检索即可，不必多花一次 LLM。
+_COREF_MAX_LEN = 15
+# 明显是寒暄/结束语的短句，不做消解（省一次 LLM，也避免被改写成怪句子）
+_COREF_SKIP_EXACT = (
+    "好的", "好", "谢谢", "好的谢谢", "感谢", "多谢", "明白了", "知道了",
+    "嗯", "嗯嗯", "哦", "行", "可以", "不用了", "没了", "再见", "拜拜",
 )
 
 
@@ -86,7 +159,12 @@ def _is_general_by_rule(query: str) -> bool:
 
 def _is_specialized_by_rule(query: str) -> bool:
     q = query.strip().lower()
-    return any(kw in q for kw in _SPECIALIZED_KEYWORDS)
+    if any(kw in q for kw in _SPECIALIZED_KEYWORDS):
+        return True
+    # 商品名要"带诉求"才算专业提问；纯陈述随口提到品名，交给 BERT 判闲聊。
+    if any(kw in q for kw in _PRODUCT_KEYWORDS) and any(h in q for h in _DEMAND_HINTS):
+        return True
+    return bool(_DEFINITION_RE.match(q.strip()))
 
 
 def _current_time_str() -> str:
@@ -171,6 +249,7 @@ class QAService:
         settings = get_settings()
         return {
             "query": query,
+            "original_query": "",
             "session_id": session_id,
             "tenant_id": tenant_id or settings.default_tenant_id,
             "course_id": source_filter,
@@ -195,10 +274,19 @@ class QAService:
     async def _run(self, ctx: dict, token_queue: Optional[asyncio.Queue]) -> None:
         query = ctx["query"]
 
+        # ⓪ 空/纯空白输入：直接硬兜底，不进流水线。
+        # 实测：空 query 会被 BERT 判成专业问题并走完 RAG，reranker 甚至给出 0.85 的高分，
+        # 白跑一次检索 + 一次 LLM（约 3.5s）才输出"信息不足"。
+        if not query.strip():
+            logger.info("qa.empty_query_short_circuit")
+            self._generate_fallback(ctx)
+            return
+
         # ① FAQ 热路径
         answer = await self._faq_answer(query)
         if answer:
-            ctx.update(answer=answer, answer_mode="faq")
+            ctx.update(answer=answer, sources=["门店常见问题库"],
+                       answer_mode="faq")
             logger.info("qa.faq_hit", query=query[:30])
             await self._save_memory(ctx)
             return
@@ -206,20 +294,54 @@ class QAService:
         # 载入多轮历史（MySQL，失败降级为无历史）
         ctx["history"] = await self._load_history(ctx["session_id"])
 
-        # ② 意图判定：规则 -> BERT
-        if not await self._is_specialized(ctx):
+        # ② 意图判定：规则 -> BERT；命中专业才走四策略检索
+        settings = get_settings()
+        is_specialized = await self._classify_and_retrieve(ctx)
+        first_conf = ctx["confidence"]
+        first_chunks = ctx["ranked_chunks"]
+
+        # ③ 二次机会：判成闲聊，或还没到高置信门限时，若像上下文依赖的短追问，
+        #    就做指代消解后重跑一次；**只有置信度变高才采纳**，否则完整回滚。
+        #    为什么不做前置消解：实测会误伤本来就答得对的短问（见 _rewrite_coref 注释）。
+        #    为什么门槛取高置信门限而不是部分可答门限：取 .03 太严，
+        #    "那猪蹄呢？"这类第一次只有 0.10 的题会被放过，实测消解后能到 0.67。
+        if ((not is_specialized
+             or ctx["confidence"] < settings.high_confidence_threshold)
+                and self._can_coref(ctx)):
+            rewritten = await self._rewrite_coref(ctx)
+            if rewritten:
+                original = ctx["query"]
+                ctx["original_query"] = original
+                ctx["query"] = rewritten
+                ok = await self._classify_and_retrieve(ctx)
+                if ok and ctx["confidence"] > first_conf:
+                    is_specialized = True
+                    logger.info("qa.coref_adopted",
+                                original=original[:30], rewritten=rewritten[:40],
+                                conf_before=round(first_conf, 4),
+                                conf_after=round(ctx["confidence"], 4))
+                else:
+                    # 改写没帮上忙：完整回滚到第一次的结果
+                    ctx["query"] = original
+                    ctx["confidence"] = first_conf
+                    ctx["ranked_chunks"] = first_chunks
+                    logger.info("qa.coref_rollback",
+                                original=original[:30], rewritten=rewritten[:40],
+                                conf_before=round(first_conf, 4),
+                                conf_after=round(ctx["confidence"], 4))
+
+        if not is_specialized:
             await self._generate_general(ctx, token_queue)
             await self._save_memory(ctx)
             return
 
-        # ③ 专业问题：四策略检索
-        ctx["strategy"] = await aselect_strategy(query)
-        await self._retrieve_by_strategy(ctx)
-
-        # ④ 置信度路由
-        settings = get_settings()
+        # ④ 置信度路由：高置信完整作答；灰区且有有效块走部分可答通道；其余硬兜底
         if ctx["confidence"] >= settings.high_confidence_threshold:
             await self._generate_rag(ctx, token_queue)
+        elif (ctx["confidence"] >= settings.partial_confidence_threshold
+              and ctx["ranked_chunks"]):
+            await self._generate_rag(ctx, token_queue, partial=True)
+            await self._enqueue_pending(ctx)
         else:
             self._generate_fallback(ctx)
             await self._enqueue_pending(ctx)
@@ -238,7 +360,59 @@ class QAService:
             logger.warning("qa.faq_check_failed_degrade_rag", error=str(e))
             return None
 
-    # ── ② 意图判定 ───────────────────────────────────────────
+    # ── ② 多轮指代消解 ───────────────────────────────────────
+
+    @staticmethod
+    def _can_coref(ctx: dict) -> bool:
+        """是否值得尝试指代消解：有历史 + 短追问 + 不是寒暄/结束语。"""
+        query = (ctx.get("query") or "").strip()
+        if not query or not ctx.get("history"):
+            return False
+        if len(query) > _COREF_MAX_LEN:
+            return False
+        return query not in _COREF_SKIP_EXACT and not _is_general_by_rule(query)
+
+    async def _rewrite_coref(self, ctx: dict) -> Optional[str]:
+        """把"它保质期多久？""需要什么条件"补全成依赖上文可解的完整问题。
+
+        ⚠️ 与 HYDE / BACKTRACK 的改写性质相反，不要把两者混为一谈：
+        - HYDE / BACKTRACK 是**抽象化**改写，会丢掉原问题的具体锚点，
+          与库里占比很高的通用国标段落更相似 → 只能用于扩充召回池，精排必须锚定原 query。
+        - 指代消解是**补全**改写，补出来的就是用户真实意图，不丢锚点
+          → 改写结果同时用于召回与精排。
+
+        调用方必须做"变好才采纳"的比较（见 _run）：实测存在消解反而变差的情况
+        （"配送多久送一次"原样检索能答对，补全成"加盟配送多久送一次"后反而检索不到）。
+        任何异常都返回 None，绝不因消解失败阻断问答。
+        """
+        query = ctx.get("query") or ""
+        history = ctx.get("history") or []
+        from backend.agents.qa.prompts import COREF_REWRITE_PROMPT
+        from backend.core.llm_factory import get_llm
+        try:
+            llm = get_llm("qa", temperature=0.0)
+            out = await llm.achat(
+                [{"role": "user", "content": COREF_REWRITE_PROMPT.format(
+                    history=_format_history_text(history[-3:]), query=query)}],
+                max_tokens=64,
+            )
+            rewritten = out.strip().split("\n")[0].strip()
+            if rewritten and len(rewritten) <= 60 and rewritten != query:
+                return rewritten
+            logger.info("qa.coref_noop", query=query[:30])
+        except Exception as e:
+            logger.warning("qa.coref_failed_use_original", error=str(e)[:200])
+        return None
+
+    async def _classify_and_retrieve(self, ctx: dict) -> bool:
+        """意图判定 + 四策略检索；返回是否为专业问题。"""
+        if not await self._is_specialized(ctx):
+            return False
+        ctx["strategy"] = await aselect_strategy(ctx["query"])
+        await self._retrieve_by_strategy(ctx)
+        return True
+
+    # ── ③ 意图判定 ───────────────────────────────────────────
 
     async def _is_specialized(self, ctx: dict) -> bool:
         query = ctx["query"]
@@ -272,20 +446,25 @@ class QAService:
         settings = get_settings()
 
         if strategy == HYDE:
+            # 改写文本只用于扩充召回池，精排锚点仍是原 query（见 retrieve_multi 文档）
             retrieve_query = await self._hyde_document(ctx)
             ranked, confidence = await loop.run_in_executor(
                 None,
-                lambda: retrieve(retrieve_query, ctx["tenant_id"], ctx["course_id"],
-                                 settings.recall_top_k, settings.rerank_top_k,
-                                 settings.min_relevant_score),
+                lambda: retrieve_multi(query, ctx["tenant_id"], ctx["course_id"],
+                                       expand_queries=[retrieve_query],
+                                       recall_top_k=settings.recall_top_k,
+                                       rerank_top_k=settings.rerank_top_k,
+                                       min_score=settings.min_relevant_score),
             )
         elif strategy == BACKTRACK:
             base_query = await self._backtrack_query(ctx)
             ranked, confidence = await loop.run_in_executor(
                 None,
-                lambda: retrieve(base_query, ctx["tenant_id"], ctx["course_id"],
-                                 settings.recall_top_k, settings.rerank_top_k,
-                                 settings.min_relevant_score),
+                lambda: retrieve_multi(query, ctx["tenant_id"], ctx["course_id"],
+                                       expand_queries=[base_query],
+                                       recall_top_k=settings.recall_top_k,
+                                       rerank_top_k=settings.rerank_top_k,
+                                       min_score=settings.min_relevant_score),
             )
         elif strategy == SUBQUERY:
             ranked, confidence = await self._retrieve_subqueries(ctx)
@@ -385,7 +564,8 @@ class QAService:
     # ── ④ 生成 ───────────────────────────────────────────────
 
     async def _generate_rag(self, ctx: dict,
-                            token_queue: Optional[asyncio.Queue]) -> None:
+                            token_queue: Optional[asyncio.Queue],
+                            partial: bool = False) -> None:
         from backend.core.llm_factory import get_llm
 
         settings = get_settings()
@@ -398,9 +578,10 @@ class QAService:
             if name and name not in sources:
                 sources.append(name)
 
+        prompt_tpl = PARTIAL_ANSWER_PROMPT if partial else RAG_ANSWER_PROMPT
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
         messages += _history_messages(ctx["history"])
-        messages.append({"role": "user", "content": RAG_ANSWER_PROMPT.format(
+        messages.append({"role": "user", "content": prompt_tpl.format(
             context="\n\n".join(context_parts),
             query=ctx["query"],
             phone=settings.customer_service_phone,
@@ -417,10 +598,10 @@ class QAService:
             ctx.update(answer=answer, sources=[], answer_mode="fallback")
             return
 
-        final_answer = f"{body}\n\n📚 **参考来源**\n" + "\n".join(
-            f"  • {s}" for s in sources)
-        ctx.update(answer=final_answer, sources=sources, answer_mode="rag")
-        logger.info("qa.rag_done", answer_len=len(final_answer),
+        # 来源不再拼进正文：由 WS end 事件下发 sources，前端渲染「数据来源」标注条
+        mode = "partial_rag" if partial else "rag"
+        ctx.update(answer=body, sources=sources, answer_mode=mode)
+        logger.info("qa.rag_done", mode=mode, answer_len=len(body),
                     sources=sources, confidence=round(ctx["confidence"], 4))
 
     async def _generate_general(self, ctx: dict,

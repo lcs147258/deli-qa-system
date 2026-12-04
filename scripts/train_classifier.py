@@ -1,8 +1,11 @@
 # scripts/train_classifier.py
-# 熟食查询分类器重训：training/deli_classifier.jsonl（{"query","label"}）
+# 熟食查询分类器重训：读固定切分的 train_split.jsonl / dev.jsonl（{"query","label"}）
 #   底座 bert-base-chinese（ASCII 路径）→ 输出 models/classifier/bert_query_classifier
-# 用法：python scripts/train_classifier.py
-#       python scripts/train_classifier.py --data training/deli_classifier_500.json --epochs 3
+# 用法：python scripts/train_classifier.py                                  （默认 693/174 固定集）
+#       python scripts/train_classifier.py --epochs 5
+#       python scripts/train_classifier.py --train X.jsonl --dev Y.jsonl
+# 注意：train_split/dev 由 scripts/split_data.py 一次性切分冻结，勿在训练时重新随机切，
+#       否则 dev 上的 eval_loss 曲线和 eval_classifier.py 的调阈值结论不可跨轮对比。
 
 import argparse
 import json
@@ -14,7 +17,6 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import numpy as np
 import torch
 from sklearn.metrics import classification_report, confusion_matrix
-from sklearn.model_selection import train_test_split
 from transformers import (
     BertForSequenceClassification,
     BertTokenizer,
@@ -51,7 +53,13 @@ def compute_metrics(eval_pred):
     return {"accuracy": (preds == labels).mean()}
 
 
-def main(data_file: str, epochs: int):
+def load_jsonl(path: str):
+    with open(path, "r", encoding="utf-8") as f:
+        rows = [json.loads(line) for line in f if line.strip()]
+    return [r["query"] for r in rows], [LABEL_MAP[r["label"]] for r in rows]
+
+
+def main(train_file: str, dev_file: str, epochs: int):
     settings = get_settings()
     # 底座必须 ASCII 路径（sentencepiece）；输出目录含中文路径无碍（纯 Python 保存）
     base_model = settings.path_from_root(settings.bert_base_model_path)
@@ -59,11 +67,9 @@ def main(data_file: str, epochs: int):
         base_model = "bert-base-chinese"
     output_dir = settings.classifier_abs_path
 
-    with open(data_file, "r", encoding="utf-8") as f:
-        rows = [json.loads(line) for line in f if line.strip()]
-    texts = [r["query"] for r in rows]
-    labels = [LABEL_MAP[r["label"]] for r in rows]
-    logger.info("dataset.loaded", samples=len(rows))
+    train_t, train_y = load_jsonl(train_file)
+    val_t, val_y = load_jsonl(dev_file)
+    logger.info("dataset.loaded", train=len(train_y), dev=len(val_y))
 
     tokenizer = BertTokenizer.from_pretrained(base_model)
     model = BertForSequenceClassification.from_pretrained(
@@ -71,8 +77,6 @@ def main(data_file: str, epochs: int):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model.to(device)
 
-    train_t, val_t, train_y, val_y = train_test_split(
-        texts, labels, test_size=0.2, random_state=42)
     train_enc = tokenizer(train_t, truncation=True, padding=True,
                           max_length=128, return_tensors="pt")
     val_enc = tokenizer(val_t, truncation=True, padding=True,
@@ -115,9 +119,10 @@ def main(data_file: str, epochs: int):
 
 
 if __name__ == "__main__":
+    root = Path(__file__).parent.parent
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data", default=str(
-        Path(get_settings().path_from_root("training/deli_classifier.json"))))
+    parser.add_argument("--train", default=str(root / "bert_training/train_split.jsonl"))
+    parser.add_argument("--dev", default=str(root / "bert_training/dev.jsonl"))
     parser.add_argument("--epochs", type=int, default=3)
     args = parser.parse_args()
-    main(args.data, args.epochs)
+    main(args.train, args.dev, args.epochs)

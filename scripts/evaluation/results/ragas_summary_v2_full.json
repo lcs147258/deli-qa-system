@@ -1,0 +1,76 @@
+{
+  "data_file": "rag_evaluate_data_v2_full.json",
+  "n_total": 50,
+  "overall": {
+    "faithfulness": 0.4728,
+    "answer_relevancy": 0.5314,
+    "context_precision": 0.83,
+    "context_recall": 0.8333
+  },
+  "with_context": {
+    "faithfulness": 0.503,
+    "answer_relevancy": 0.5653,
+    "context_precision": 0.883,
+    "context_recall": 0.8865
+  },
+  "by_category": {
+    "honesty": {
+      "faithfulness": 0.2509,
+      "answer_relevancy": 0.0,
+      "context_precision": 0.5667,
+      "context_recall": 0.4667,
+      "n": 5
+    },
+    "ops": {
+      "faithfulness": 0.4925,
+      "answer_relevancy": 0.6246,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "n": 6
+    },
+    "price": {
+      "faithfulness": 0.3742,
+      "answer_relevancy": 0.5532,
+      "context_precision": 0.875,
+      "context_recall": 0.9167,
+      "n": 12
+    },
+    "product": {
+      "faithfulness": 0.4883,
+      "answer_relevancy": 0.5426,
+      "context_precision": 0.7778,
+      "context_recall": 0.7778,
+      "n": 9
+    },
+    "safety": {
+      "faithfulness": 0.6494,
+      "answer_relevancy": 0.6576,
+      "context_precision": 0.7583,
+      "context_recall": 0.7333,
+      "n": 10
+    },
+    "supply": {
+      "faithfulness": 0.5064,
+      "answer_relevancy": 0.5906,
+      "context_precision": 0.9479,
+      "context_recall": 1.0,
+      "n": 8
+    }
+  },
+  "by_answer_mode": {
+    "fallback": {
+      "faithfulness": 0.0312,
+      "answer_relevancy": 0.0,
+      "context_precision": 0.6771,
+      "context_recall": 0.6875,
+      "n": 16
+    },
+    "rag": {
+      "faithfulness": 0.6806,
+      "answer_relevancy": 0.7815,
+      "context_precision": 0.902,
+      "context_recall": 0.902,
+      "n": 34
+    }
+  }
+}

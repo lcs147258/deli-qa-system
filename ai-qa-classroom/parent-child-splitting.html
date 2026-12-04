@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>DeliRAG 父子分块小课堂</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    background: #fdf8ee;
+    font-family: "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", "Noto Sans SC", sans-serif;
+    color: #333;
+  }
+  .poster {
+    width: 980px;
+    margin: 24px auto;
+    background: #fdf8ee;
+    border: 2px solid #f3e0b5;
+    border-radius: 18px;
+    padding: 38px 46px 34px;
+  }
+  .header { text-align: center; margin-bottom: 26px; }
+  .title { font-size: 33px; font-weight: 800; color: #dd7f3c; letter-spacing: 1px; }
+  .subtitle { margin-top: 13px; font-size: 17px; color: #8a7f6d; }
+
+  .card {
+    background: #fff; border-radius: 16px; border: 2.5px solid;
+    padding: 20px 24px 20px; margin-bottom: 18px;
+  }
+  .card h3 { font-size: 20px; font-weight: 800; margin-bottom: 12px; display:flex; align-items:center; gap:8px;}
+  .card p, .card li { font-size: 16px; line-height: 1.7; color: #3a3a3a; }
+  .card ul { list-style: none; }
+  .card li { margin-bottom: 7px; display:flex; gap:8px; align-items:flex-start;}
+  .card li .mk { flex:0 0 auto; font-weight:800; }
+  .fix { color: #2f8a53; font-size: 14.5px; margin-top: 3px; }
+
+  .c-orange { border-color:#f2b26b; } .c-orange h3 { color:#e07f35; }
+  .c-blue   { border-color:#8ec3e3; } .c-blue h3   { color:#2f86bd; }
+  .c-gold   { border-color:#f0cf6e; } .c-gold h3   { color:#d99e25; }
+  .c-green  { border-color:#9fd8a4; } .c-green h3  { color:#3fa44c; }
+  .c-red    { border-color:#f0a0a8; } .c-red h3    { color:#e05564; }
+
+  /* 矛盾对比 */
+  .vs { display:flex; gap:16px; }
+  .vs .box { flex:1; border-radius:12px; padding:14px 16px; border:2px solid; }
+  .vs .box b { display:block; margin-bottom:6px; font-size:16.5px; }
+  .vs .left { border-color:#8ec3e3; background:#f3f9fd; } .vs .left b { color:#2f86bd; }
+  .vs .right { border-color:#f0cf6e; background:#fefaf0; } .vs .right b { color:#d99e25; }
+  .vs .mid { flex:0 0 40px; display:flex; align-items:center; justify-content:center; font-size:26px; color:#c9b37e; }
+
+  /* 嵌套结构 */
+  .nest { border:2px dashed #c9b37e; border-radius:12px; padding:14px 16px; background:#fefcf6; }
+  .nest .lab { font-size:15px; font-weight:700; color:#a08a4e; margin-bottom:10px; }
+  .chapter { border:2px dashed #8ec3e3; border-radius:10px; padding:12px 14px; background:#f6fbfe; }
+  .chapter .lab { color:#2f86bd; }
+  .parent { border:2px solid #f0cf6e; border-radius:10px; padding:12px 14px; background:#fffdf5; }
+  .parent .lab { color:#d99e25; }
+  .kids { display:flex; gap:10px; margin-top:4px; }
+  .kid { flex:1; border:2px solid #f5a6b0; border-radius:9px; padding:9px 6px; text-align:center; background:#fff; }
+  .kid b { color:#e05564; font-size:15px; display:block; margin-bottom:4px; }
+  .kid span { font-size:12.5px; color:#9a8f7c; line-height:1.4; display:block; }
+  .params { margin-top:13px; text-align:center; font-size:15px; color:#8a7f6d; font-weight:600; }
+
+  /* 横向流程 */
+  .flow { display:flex; align-items:stretch; gap:0; }
+  .flow .step { flex:1; border:2px solid #9fd8a4; border-radius:11px; padding:11px 8px; text-align:center; background:#f7fdf8; display:flex; flex-direction:column; justify-content:center; }
+  .flow .step b { color:#3fa44c; font-size:15px; margin-bottom:5px; }
+  .flow .step span { font-size:13px; color:#5d5d5d; line-height:1.45; }
+  .flow .ar { flex:0 0 22px; display:flex; align-items:center; justify-content:center; color:#74c27e; font-size:20px; }
+
+  .summary { margin-top:6px; background:#fcefd4; border-radius:16px; padding:22px 28px 24px; text-align:center; }
+  .summary h4 { font-size:19px; font-weight:800; color:#dd7f3c; margin-bottom:12px; }
+  .summary p { font-size:16.5px; line-height:1.85; color:#3a3a3a; }
+</style>
+</head>
+<body>
+<div class="poster">
+
+  <div class="header">
+    <div class="title">🧩 DeliRAG 父子分块小课堂</div>
+    <div class="subtitle">小块找得准，大块答得全 —— Parent-Child / Small-to-Big（父 1200 · 子 300 · 重叠 64）</div>
+  </div>
+
+  <!-- 核心矛盾 -->
+  <div class="card c-orange">
+    <h3>❓ 先看一个矛盾：召回和生成，想要的块大小正好相反</h3>
+    <div class="vs">
+      <div class="box left">
+        <b>🔍 召回阶段（向量 + BM25）</b>
+        想要<b style="display:inline;color:#2f86bd">小块</b>：主题集中、向量“纯”、词项聚焦，才容易被精准命中
+      </div>
+      <div class="mid">⇄</div>
+      <div class="box right">
+        <b>📝 生成阶段（喂给 LLM）</b>
+        想要<b style="display:inline;color:#d99e25">大块</b>：上下文完整、前因后果齐全，才能答得全、不片面
+      </div>
+    </div>
+    <p style="margin-top:12px">单层切块只能折中——第一版用 512，是“召回和生成互相迁就”；父子分块则把两件事<b>解耦</b>，两头都要。</p>
+  </div>
+
+  <!-- 入库结构 -->
+  <div class="card c-blue">
+    <h3>✂️ 入库怎么切（离线，只跑一次）</h3>
+    <div class="nest">
+      <div class="lab">📄 整篇 Markdown</div>
+      <div class="chapter">
+        <div class="lab">① 按 # ~ #### 标题切成「章节」（保留标题行）</div>
+        <div class="parent">
+          <div class="lab">② 父块 ≤ 1200 字（overlap 64）——最终喂给 LLM 的完整上下文</div>
+          <div class="kids">
+            <div class="kid"><b>子块 ≤300</b><span>参与向量编码<br>+ BM25 召回</span></div>
+            <div class="kid"><b>子块 ≤300</b><span>冗余携带<br>parent_content</span></div>
+            <div class="kid"><b>子块 ≤300</b><span>冗余携带<br>parent_content</span></div>
+            <div class="kid"><b>子块 ≤300</b><span>冗余携带<br>parent_content</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="params">参数：父块 1200 / 子块 300 / 重叠 64 ｜ 当前语料 82 个子块（franchise 9 · ops 18 · product 28 · safety 10 · supply 17）</div>
+  </div>
+
+  <!-- 在线流程 -->
+  <div class="card c-gold">
+    <h3>⚡ 在线怎么用（检索时）</h3>
+    <div class="flow">
+      <div class="step"><b>子块双路召回</b><span>pgvector HNSW 稠密<br>+ pg_search BM25 稀疏</span></div>
+      <div class="ar">→</div>
+      <div class="step"><b>回升去重父块</b><span>promote_to_parents<br>同父块只留最高分</span></div>
+      <div class="ar">→</div>
+      <div class="step"><b>父块精排取 3</b><span>reranker 对父块<br>全文打分</span></div>
+      <div class="ar">→</div>
+      <div class="step"><b>父块喂 DeepSeek</b><span>1200 字完整上下文<br>生成 + 附来源</span></div>
+    </div>
+  </div>
+
+  <!-- 为什么选择 -->
+  <div class="card c-green">
+    <h3>✅ 为什么选择父子分块</h3>
+    <ul>
+      <li><span class="mk">①</span><span><b>解耦召回与生成的矛盾</b>：300 子块负责“被精准找到”，1200 父块负责“完整回答”，不再互相妥协。</span></li>
+      <li><span class="mk">②</span><span><b>实现成本低</b>：只需子块冗余存一个 parent_content 字段，检索时一次去重回升，不引入额外服务或组件。</span></li>
+      <li><span class="mk">③</span><span><b>与 ParadeDB 双路召回天然契合</b>：子块小，稠密向量和 BM25 都更容易命中。</span></li>
+      <li><span class="mk">④</span><span><b>精排更省更准</b>：候选先去重成少量父块，rerank 对数更少，且看全文打分更可靠。</span></li>
+    </ul>
+  </div>
+
+  <!-- 优点 -->
+  <div class="card c-green">
+    <h3>👍 优点</h3>
+    <ul>
+      <li><span class="mk">🎯</span><span><b>召回更精准</b>：子块主题集中，减少“一块混多主题”导致的漏召回、误命中。</span></li>
+      <li><span class="mk">📚</span><span><b>答案更完整</b>：父块上下文全，温度/时长/记录义务一次讲清，减少断章取义。</span></li>
+      <li><span class="mk">⚙️</span><span><b>精排开销下降</b>：父块去重后候选少，rerank 调用次数和延迟降低。</span></li>
+      <li><span class="mk">🛡️</span><span><b>重叠 64 字</b>：防止关键信息恰好落在切块边界被丢掉。</span></li>
+    </ul>
+  </div>
+
+  <!-- 缺点 -->
+  <div class="card c-red">
+    <h3>⚠️ 缺点与代价（面试主动说，每条配改进方案）</h3>
+    <ul>
+      <li>
+        <span class="mk">💾</span>
+        <span><b>存储冗余明显</b>：每个子块都存一份父块全文，一个父块切 4 块约产生 3~4 倍膨胀；语料做大后磁盘成本上升。
+          <div class="fix">→ 改进：范式化存储——父块单独建表，子块只存 parent_id，查询时 SQL JOIN 换回全文，用一次 JOIN 换存储。</div>
+        </span>
+      </li>
+      <li>
+        <span class="mk">⏱️</span>
+        <span><b>入库编码量增加</b>：子块数量更多，加上重叠，编码次数和总字符数上升、建库变慢。
+          <div class="fix">→ 改进：embedding 走云 API 批量编码 + Redis 内容哈希缓存，未改内容不重复编码。</div>
+        </span>
+      </li>
+      <li>
+        <span class="mk">📊</span>
+        <span><b>长价目表更容易被切散</b>：300 字会把表格行切断，检回的块只覆盖部分行，拖低 context_recall。
+          <div class="fix">→ 改进：表格类文档识别后按“行”建 chunk，一行（或一组关联行）一个块。</div>
+        </span>
+      </li>
+      <li>
+        <span class="mk">🎚️</span>
+        <span><b>参数变更代价大</b>：换块大小必须全量重建库；rerank 对象从 512 变 1200，分数尺度变化，0.45 置信阈值必须重新标定。</span>
+      </li>
+      <li>
+        <span class="mk">🔬</span>
+        <span><b>收益尚缺消融数据</b>：还没跑“512 单层 vs 父子分块”同口径 RAGAS 对比，目前“更准更全”是机制推断而非实测。
+          <div class="fix">→ 改进：同一批问题分别走两套切块，对比 context_precision / context_recall，用数据证实收益。</div>
+        </span>
+      </li>
+    </ul>
+  </div>
+
+  <!-- 面试话术 -->
+  <div class="summary">
+    <h4>🗣️ 讲给面试官的一句话</h4>
+    <p>
+      “第一版用 512 单层切块，召回和生成只能互相迁就；第二版改成父子分块——<b>300 字子块负责被精准召回</b>，<br>
+      命中后靠冗余的 parent_content <b>回升成 1200 字父块喂给模型</b>，实现‘小块找得准、大块答得全’。<br>
+      代价是约 3~4 倍存储冗余、长表格容易切散，我规划用<b>范式化存储（parent_id JOIN）</b>和<b>表格按行切</b>来解决。”
+    </p>
+  </div>
+
+</div>
+</body>
+</html>

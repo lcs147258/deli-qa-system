@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>DeliRAG 精排与置信闸门小课堂</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    background: #fdf8ee;
+    font-family: "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", "Noto Sans SC", sans-serif;
+    color: #333;
+  }
+  .poster { width: 980px; margin: 24px auto; background: #fdf8ee;
+    border: 2px solid #f3e0b5; border-radius: 18px; padding: 38px 46px 34px; }
+  .header { text-align: center; margin-bottom: 26px; }
+  .title { font-size: 32px; font-weight: 800; color: #dd7f3c; letter-spacing: 1px; }
+  .subtitle { margin-top: 13px; font-size: 17px; color: #8a7f6d; }
+
+  .card { background: #fff; border-radius: 16px; border: 2.5px solid;
+    padding: 20px 24px; margin-bottom: 18px; }
+  .card h3 { font-size: 20px; font-weight: 800; margin-bottom: 12px; display:flex; gap:8px; align-items:center;}
+  .card p, .card li { font-size: 16px; line-height: 1.7; color: #3a3a3a; }
+  .card ul { list-style: none; }
+  .card li { margin-bottom: 7px; display:flex; gap:8px; align-items:flex-start; }
+  .c-orange { border-color:#f2b26b; } .c-orange h3 { color:#e07f35; }
+  .c-blue   { border-color:#8ec3e3; } .c-blue h3   { color:#2f86bd; }
+  .c-gold   { border-color:#f0cf6e; } .c-gold h3   { color:#d99e25; }
+  .c-green  { border-color:#9fd8a4; } .c-green h3  { color:#3fa44c; }
+  .c-red    { border-color:#f0a0a8; } .c-red h3    { color:#e05564; }
+
+  .startflow { display:flex; align-items:center; gap:0; }
+  .startflow .s { flex:1; border:2px solid #8ec3e3; border-radius:11px; padding:10px 6px;
+    text-align:center; background:#f6fbfe; font-size:14.5px; color:#2f86bd; font-weight:700;}
+  .startflow .ar { flex:0 0 22px; text-align:center; color:#2f86bd; font-size:19px; }
+
+  /* 配对打分 */
+  .pairs { display:flex; gap:14px; }
+  .pc { flex:1; display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .pc .pair { border:2px solid #f0a6b0; border-radius:11px; width:100%; overflow:hidden; text-align:center;}
+  .pc .pair .q { background:#fdeef0; color:#d94d5e; font-size:14px; font-weight:700; padding:7px 4px;}
+  .pc .pair .plus { color:#c9b37e; font-size:13px; padding:1px 0;}
+  .pc .pair .p { background:#fff; color:#5d5d5d; font-size:13.5px; padding:7px 6px; line-height:1.4;}
+  .pc .dn { color:#d99e25; font-size:18px; }
+  .pc .model { border:2px solid #f0cf6e; border-radius:10px; background:#fffdf5;
+    width:100%; text-align:center; padding:8px 4px; font-size:13.5px; color:#b07f12; font-weight:700; line-height:1.4;}
+  .pc .logit { font-size:14px; color:#777; }
+  .pc .score { font-size:23px; font-weight:800; }
+  .s-high { color:#3fa44c; } .s-mid { color:#d99e25; } .s-low { color:#e05564; }
+
+  .vs { display:flex; gap:16px; }
+  .vs .box { flex:1; border-radius:12px; padding:14px 16px; border:2px solid; }
+  .vs .box b { display:block; margin-bottom:6px; font-size:16.5px; }
+  .vs .left { border-color:#9fd8a4; background:#f7fdf8; } .vs .left b { color:#3fa44c; }
+  .vs .right { border-color:#f0a0a8; background:#fef6f7; } .vs .right b { color:#e05564; }
+
+  .gate-cond { border:2.5px solid #dd7f3c; background:#fef3e8; border-radius:13px;
+    text-align:center; padding:14px; font-size:18px; font-weight:800; color:#e07f35; margin:4px 0 14px;}
+  .exits { display:flex; gap:16px; }
+  .exits .e { flex:1; border-radius:13px; padding:15px 17px; border:2.5px solid; }
+  .exits .e b { display:block; font-size:17px; margin-bottom:8px; }
+  .exits .pass { border-color:#9fd8a4; background:#f7fdf8; } .exits .pass b { color:#3fa44c; }
+  .exits .fail { border-color:#f0a0a8; background:#fef6f7; } .exits .fail b { color:#e05564; }
+  .exits p { font-size:14.5px; line-height:1.6; }
+
+  .summary { margin-top:6px; background:#fcefd4; border-radius:16px; padding:22px 28px 24px; text-align:center; }
+  .summary h4 { font-size:19px; font-weight:800; color:#dd7f3c; margin-bottom:12px; }
+  .summary p { font-size:16px; line-height:1.85; color:#3a3a3a; }
+</style>
+</head>
+<body>
+<div class="poster">
+
+  <div class="header">
+    <div class="title">⚖️ DeliRAG 精排与置信闸门小课堂</div>
+    <div class="subtitle">问题和每个父块两两配对 → CrossEncoder 逐对独立打分 → top1 当置信度 → 0.45 定生死</div>
+  </div>
+
+  <!-- 起点 -->
+  <div class="card c-blue">
+    <h3>📥 起点：召回走完，手里是一批父块</h3>
+    <div class="startflow">
+      <div class="s">子块双路召回<br>pgvector + pg_search</div>
+      <div class="ar">→</div>
+      <div class="s">RRF 融合<br>出一条名次榜</div>
+      <div class="ar">→</div>
+      <div class="s">回升父块<br>promote_to_parents</div>
+      <div class="ar">→</div>
+      <div class="s">N 个父块候选<br>（全文 ≤1200 字）</div>
+    </div>
+  </div>
+
+  <!-- 配对打分 -->
+  <div class="card c-gold">
+    <h3>🔗 两两配对，每对单独跑一次完整前向</h3>
+    <div class="pairs">
+      <div class="pc">
+        <div class="pair">
+          <div class="q">问题 Q</div><div class="plus">⊕</div>
+          <div class="p">父块 P1<br>（酱鸭价格表）</div>
+        </div>
+        <div class="dn">↓</div>
+        <div class="model">bge-reranker-v2-m3<br>CrossEncoder 前向</div>
+        <div class="logit">logit = 3.1</div>
+        <div class="score s-high">0.957</div>
+      </div>
+      <div class="pc">
+        <div class="pair">
+          <div class="q">问题 Q</div><div class="plus">⊕</div>
+          <div class="p">父块 P2<br>（计价说明）</div>
+        </div>
+        <div class="dn">↓</div>
+        <div class="model">bge-reranker-v2-m3<br>CrossEncoder 前向</div>
+        <div class="logit">logit = 0.1</div>
+        <div class="score s-mid">0.525</div>
+      </div>
+      <div class="pc">
+        <div class="pair">
+          <div class="q">问题 Q</div><div class="plus">⊕</div>
+          <div class="p">父块 P3<br>（品牌历史）</div>
+        </div>
+        <div class="dn">↓</div>
+        <div class="model">bge-reranker-v2-m3<br>CrossEncoder 前向</div>
+        <div class="logit">logit = -2.2</div>
+        <div class="score s-low">0.100</div>
+      </div>
+    </div>
+    <p style="margin-top:13px">每个父块都和<b>同一个问题</b>配成一对，各自独立过模型，输出一个原始 logit，再经 <b>sigmoid</b> 压到 0~1——分越高代表“这块越能回答这个问题”。</p>
+  </div>
+
+  <!-- sigmoid vs softmax -->
+  <div class="card c-orange">
+    <h3>🧮 为什么用 sigmoid，不用 softmax</h3>
+    <div class="vs">
+      <div class="box left">
+        <b>sigmoid：逐对独立打分</b>
+        score = 1 / (1 + e<sup>-logit</sup>)，某一对的分<b>只取决于它自己</b>，各对互不影响。<br>
+        符合需求：要判断的是“<b>每一块单独是否相关</b>”，块之间没有竞争。
+      </div>
+      <div class="box right">
+        <b>softmax：组内竞争归一</b>
+        全组分数 exp 后归一、<b>加起来 = 1</b>，一个分高其他必然被压低。<br>
+        适合“多选一”分类，但这里不是几选一——可能多块都相关，也可能都不相关。
+      </div>
+    </div>
+  </div>
+
+  <!-- 排序取置信度 -->
+  <div class="card c-blue">
+    <h3>📊 排序、过滤、取置信度</h3>
+    <ul>
+      <li><span>①</span><span>按分数<b>从高到低排序</b>；低于 <b>0.05</b> 的视为不相关、直接丢弃。</span></li>
+      <li><span>②</span><span>保留前 <b>top 3</b> 父块作为最终上下文。</span></li>
+      <li><span>③</span><span><b>第一名（top1）的分数 = 本轮置信度</b>：上例 confidence = 0.957。</span></li>
+    </ul>
+  </div>
+
+  <!-- 闸门 -->
+  <div class="card c-red">
+    <h3>🚦 0.45 置信闸门：两条出口，先判再生</h3>
+    <div class="gate-cond">top1 分数 ≥ 0.45 ？</div>
+    <div class="exits">
+      <div class="e pass">
+        <b>✅ ≥ 0.45：够把握，才生成</b>
+        <p>DeepSeek 基于 top3 父块生成答案（温度 0、严格按知识库、流式输出），末尾附参考来源。</p>
+      </div>
+      <div class="e fail">
+        <b>⛔ &lt; 0.45：不猜，转人工</b>
+        <p>返回固定话术引导人工，问题写入 <b>pending 待补充队列</b>——<b>一次大模型都不调用</b>，从源头杜绝幻觉。</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 兜底 -->
+  <div class="card c-orange">
+    <h3>🛟 工程兜底（可讲给面试官）</h3>
+    <ul>
+      <li><span>•</span><span>云 API 彻底故障（超时/限流重试仍失败）→ 按召回 RRF 名次 minmax 映射到 <b>[0.5, 0.85]</b> 保守放行，不阻塞问答。</span></li>
+      <li><span>•</span><span>切换 reranker 后端或切块参数后分数尺度会变，<b>0.45 阈值必须用标准题重新标定</b>。</span></li>
+    </ul>
+  </div>
+
+  <!-- 话术 -->
+  <div class="summary">
+    <h4>🗣️ 讲给面试官的一句话</h4>
+    <p>
+      “召回融合回升成父块后，我让<b>问题和每个父块两两配对</b>送进 CrossEncoder，<b>每对独立前向、sigmoid 出分</b>——<br>
+      用 sigmoid 是因为每块的相关性是独立判断、不存在组内竞争。取<b>排序第一名为置信度</b>：<br>
+      <b>≥0.45 才让 DeepSeek 生成，&lt;0.45 直接固定话术转人工、一次生成都不做</b>，把幻觉挡在生成之前。”
+    </p>
+  </div>
+
+</div>
+</body>
+</html>

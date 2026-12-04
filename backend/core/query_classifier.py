@@ -13,6 +13,20 @@ from backend.core.logger import get_logger
 
 logger = get_logger(__name__)
 
+# transformers 4.x 用的是 lazy module：首次 `from transformers import X` 会触发
+# 子模块解析，这一步**不是线程安全的**。实测并发请求首次触发时会偶发
+# `cannot import name 'BertForSequenceClassification' from 'transformers'`，
+# 分类器加载失败后降级为"一律专业"（不答错，但闲聊也会走一遍检索，白花时间）。
+# 这里在模块导入阶段（单线程、受 import lock 保护）就把名字解析好。
+try:
+    from transformers import BertForSequenceClassification, BertTokenizer
+
+    _TRANSFORMERS_IMPORT_ERROR: Optional[str] = None
+except Exception as _e:  # pragma: no cover - 依赖缺失时降级，不阻断启动
+    BertForSequenceClassification = None  # type: ignore[assignment]
+    BertTokenizer = None  # type: ignore[assignment]
+    _TRANSFORMERS_IMPORT_ERROR = str(_e)
+
 # 与训练标签严格一致：通用知识->0, 专业咨询->1
 LABEL_GENERAL = "general"
 LABEL_SPECIALIZED = "specialized"
@@ -25,7 +39,9 @@ class QueryClassifier:
     _instance: Optional["QueryClassifier"] = None
 
     def __init__(self):
-        from transformers import BertForSequenceClassification, BertTokenizer
+        if _TRANSFORMERS_IMPORT_ERROR:
+            raise RuntimeError(
+                f"transformers 不可用: {_TRANSFORMERS_IMPORT_ERROR}")
 
         settings = get_settings()
         model_dir = settings.classifier_abs_path

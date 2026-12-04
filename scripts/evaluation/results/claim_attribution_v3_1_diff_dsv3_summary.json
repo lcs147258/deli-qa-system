@@ -1,0 +1,143 @@
+{
+  "judge_model": "deepseek-chat",
+  "n_questions": 38,
+  "n_claims": 311,
+  "claim_type_counts": {
+    "meta": 133,
+    "fact": 90,
+    "source_ref": 88
+  },
+  "claim_bucket_counts": {
+    "ok": 156,
+    "A": 82,
+    "B": 53,
+    "D": 20
+  },
+  "question_primary_bucket": {
+    "D": 19,
+    "B": 11,
+    "A": 6,
+    "C": 2
+  },
+  "real_hallucination_question_rate": 0.5,
+  "real_hallucination_claim_rate": 0.064,
+  "grounding_break_questions": [
+    "v3-p-013",
+    "v3-039",
+    "v3-s-019",
+    "v3-op-003",
+    "v3-su-019",
+    "v3-s-018",
+    "v3-p-016",
+    "v3-su-018",
+    "v3-006",
+    "v3-su-016",
+    "v3-su-020"
+  ],
+  "hallucination_questions": [
+    "v3-h-007",
+    "v3-047",
+    "v3-op-016",
+    "v3-p-021",
+    "v3-h-003",
+    "v3-p-027",
+    "v3-h-006",
+    "v3-p-018",
+    "v3-p-019",
+    "v3-h-005",
+    "v3-h-004",
+    "v3-p-022",
+    "v3-pr-025",
+    "v3-op-018",
+    "v3-su-022",
+    "v3-h-010",
+    "v3-005",
+    "v3-s-013",
+    "v3-pr-021"
+  ],
+  "ref_mismatch_claims": 17,
+  "mean_ragas_original_f": 0.281,
+  "mean_f_ragas_like_judge": 0.565,
+  "mean_f_substantive": 0.883,
+  "mean_f_potential_grounded": 0.93,
+  "delta_meta_penalty(A_机制损失)": 0.318,
+  "by_answer_mode": {
+    "partial_rag": {
+      "n": 26,
+      "primary": {
+        "D": 11,
+        "B": 9,
+        "A": 4,
+        "C": 2
+      },
+      "f_substantive": 0.898,
+      "f_potential_grounded": 0.971
+    },
+    "rag": {
+      "n": 12,
+      "primary": {
+        "D": 8,
+        "B": 2,
+        "A": 2
+      },
+      "f_substantive": 0.858,
+      "f_potential_grounded": 0.858
+    }
+  },
+  "by_category": {
+    "honesty": {
+      "n": 10,
+      "primary": {
+        "D": 7,
+        "A": 2,
+        "C": 1
+      },
+      "f_substantive": 0.861
+    },
+    "ops": {
+      "n": 5,
+      "primary": {
+        "A": 2,
+        "D": 2,
+        "B": 1
+      },
+      "f_substantive": 1.0
+    },
+    "price": {
+      "n": 10,
+      "primary": {
+        "D": 6,
+        "B": 3,
+        "A": 1
+      },
+      "f_substantive": 0.881
+    },
+    "product": {
+      "n": 3,
+      "primary": {
+        "D": 2,
+        "C": 1
+      },
+      "f_substantive": 0.917
+    },
+    "safety": {
+      "n": 4,
+      "primary": {
+        "B": 2,
+        "A": 1,
+        "D": 1
+      },
+      "f_substantive": 0.776
+    },
+    "supply": {
+      "n": 6,
+      "primary": {
+        "B": 5,
+        "D": 1
+      },
+      "f_substantive": 0.933
+    }
+  },
+  "fact_supported_rate": 0.933,
+  "questions_with_missing_facts": 29
+}

@@ -16,7 +16,12 @@ class RedisClient:
     PREFIX = 'deli'   # 与教育版的 qa_* / answer:* 键隔离，防止语料缓存互相覆盖
 
     @classmethod
-    def answer_key(cls, query):
+    def answer_key(cls, query, version=""):
+        # version 为空时保持旧 key 形态（兼容历史残留键，但写入方一律带版本）。
+        # 带版本后，闸门参数或语料内容变化 -> 旧 key 自动失效，杜绝
+        # 「收紧闸门后陈旧答案仍命中并遮罩新闸」这一整类 bug。
+        if version:
+            return f'{cls.PREFIX}:answer:{version}:{query}'
         return f'{cls.PREFIX}:answer:{query}'
 
     def __init__(self):
@@ -57,11 +62,11 @@ class RedisClient:
             logger.error("redis.get_failed", key=key, error=str(e))
             return None
 
-    def get_answer(self, query):
+    def get_answer(self, query, version=""):
         if not self.available:
             return None
         try:
-            answer = self.client.get(self.answer_key(query))
+            answer = self.client.get(self.answer_key(query, version))
             if answer:
                 return json.loads(answer)   # 与 set_data 的 json.dumps 对称
             return None

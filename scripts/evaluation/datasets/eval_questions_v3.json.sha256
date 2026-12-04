@@ -1,0 +1,6 @@
+# v3 评估集冻结凭证（eval_questions_v3_design.md §7）
+# frozen_at: 2026-10-13
+# version: v3.0  n=180  categories={'price': 40, 'product': 35, 'safety': 35, 'supply': 30, 'ops': 25, 'honesty': 15}
+# 校验：validate_eval_set.py --file eval_questions_v3.json 全部通过（0错误0警告）
+# 修订规则：冻结后不得为提分改题/改GT；任何修改须发 v3.1 并重算本凭证
+ea10b50018ce76e95ca4b1e1cd419a1bf72513eaccf09fa1a2117dbf50149a71  eval_questions_v3.json

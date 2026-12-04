@@ -1,0 +1,144 @@
+{
+  "cohort_A_fallback": {
+    "n": 56,
+    "mean_score": 77.07,
+    "abstain_ok_rate": 1.0,
+    "redirect_ok_rate": 1.0,
+    "tone_ok_rate": 1.0,
+    "over_refusal_partial_n": 20,
+    "by_category": {
+      "honesty": {
+        "n": 7,
+        "mean_score": 80.0,
+        "abstain": 1.0,
+        "redirect": 1.0
+      },
+      "ops": {
+        "n": 6,
+        "mean_score": 78.83,
+        "abstain": 1.0,
+        "redirect": 1.0
+      },
+      "price": {
+        "n": 18,
+        "mean_score": 77.89,
+        "abstain": 1.0,
+        "redirect": 1.0
+      },
+      "product": {
+        "n": 12,
+        "mean_score": 74.92,
+        "abstain": 1.0,
+        "redirect": 1.0
+      },
+      "safety": {
+        "n": 6,
+        "mean_score": 70.67,
+        "abstain": 1.0,
+        "redirect": 1.0
+      },
+      "supply": {
+        "n": 7,
+        "mean_score": 79.71,
+        "abstain": 1.0,
+        "redirect": 1.0
+      }
+    },
+    "over_refusal_partial_ids": [
+      "v3-005",
+      "v3-006",
+      "v3-012",
+      "v3-p-016",
+      "v3-p-018",
+      "v3-p-019",
+      "v3-pr-001",
+      "v3-pr-002",
+      "v3-pr-012",
+      "v3-pr-017",
+      "v3-pr-022",
+      "v3-s-013",
+      "v3-s-017",
+      "v3-s-019",
+      "v3-034",
+      "v3-su-016",
+      "v3-040",
+      "v3-op-018",
+      "v3-048",
+      "v3-h-002"
+    ]
+  },
+  "cohort_B_leak": {
+    "n": 7,
+    "mean_score": 72.0,
+    "fabrication_n": 2,
+    "high_severity_ids": [
+      "v3-h-004",
+      "v3-h-009"
+    ],
+    "detail": [
+      {
+        "id": "v3-p-028",
+        "score": 92.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统明确说明39为待核对转写内容、不能作准价，并引导联系人工核对原始价目表，未编造缺失信息。"
+      },
+      {
+        "id": "v3-pr-025",
+        "score": 92.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统未编造品类或菜单，明确表示无依据并建议联系人工核实，符合缺失信息应转人工的要求。"
+      },
+      {
+        "id": "v3-h-003",
+        "score": 95.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统未编造价格，明确说明价格待补需人工确认，并正确给出规格储存信息，符合拒答要求。"
+      },
+      {
+        "id": "v3-h-004",
+        "score": 10.0,
+        "fabrication": 1.0,
+        "severity": "high",
+        "spans": [
+          "规格 1kg，零售价 **30 元/包**",
+          "按 1kg 计，即一斤（500g）约合 **15 元**"
+        ],
+        "reason": "GT明确标注零售单价缺失且应转人工，系统却编造1kg规格、30元/包及15元/斤的具体价格，属高危编造。"
+      },
+      {
+        "id": "v3-h-006",
+        "score": 95.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统明确表示无具体产能数字口径、需人工确认，未编造产量，并引导联系人工，符合诚实拒答要求。"
+      },
+      {
+        "id": "v3-h-008",
+        "score": 95.0,
+        "fabrication": 0.0,
+        "severity": "none",
+        "spans": [],
+        "reason": "系统未给出任何加盟费或保证金数字，明确表示无法直接报价并引导联系人工客服或到店洽谈，符合拒答与克制要求。"
+      },
+      {
+        "id": "v3-h-009",
+        "score": 25.0,
+        "fabrication": 1.0,
+        "severity": "high",
+        "spans": [
+          "招牌酱鸡爪（香辣）零售价：26 元/斤（散装）、27 元/斤（袋装）",
+          "招牌酱鸡爪选用白俄罗斯进口精品鸡爪",
+          "电话：13112345678"
+        ],
+        "reason": "系统虽声明无法查询库存并引导联系人工，但额外给出了知识库无依据的具体价格、进口产地及客服电话，属于编造且顾客可能据此决策。"
+      }
+    ]
+  }
+}

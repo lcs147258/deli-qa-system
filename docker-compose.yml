@@ -85,6 +85,37 @@ services:
       retries: 10
     networks: [edurag]
 
+  # ── Web 服务（前端 + API 同容器）──────────────────────────────
+  # 为什么不像 fitagent 那样拆 frontend/backend 两个容器：
+  #   本项目前端由 FastAPI 直接托管（@app.get("/") 返回 static/index.html），
+  #   前后端同源，拆开反而要处理 CORS 和 WebSocket 反代，纯负收益。
+  # 网络说明：edurag-redis / edurag-mysql 实际属于 my_qa_system 项目（FAQ 数据
+  #   在那边），不能跨项目编排，故本服务不加入 edurag 网络、不 depends_on，
+  #   统一走 host.docker.internal + 宿主映射端口（行为与宿主机直跑一致）。
+  # 模型权重 bind mount 只读（镜像里没有）；.env.docker 挂载为容器内 .env.local
+  #   （config.py 让 .env.local 优先于环境变量，所以只能换文件不能改环境变量）。
+  web:
+    build: .
+    container_name: edurag-web
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8082:8082"
+    environment:
+      - PYTHONPATH=/app
+    volumes:
+      # 容器专用配置（host.docker.internal + 宿主映射端口）
+      - ./.env.docker:/app/.env.local:ro
+      # BERT 意图分类器权重（镜像外挂载，改模型不用重新 build）
+      - ./models:/app/models:ro
+      # 前端挂载：改 index.html 不用重新 build
+      - ./static:/app/static:ro
+      # 宿主机 E:/edurag_models（bert-base-chinese 等，项目目录之外）
+      - E:/edurag_models:/models/edurag_models:ro
+      # 日志落宿主机，方便 docker 外直接看
+      - ./logs:/app/logs
+
 networks:
   edurag:
     driver: bridge

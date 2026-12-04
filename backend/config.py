@@ -73,11 +73,41 @@ class Settings(BaseSettings):
     sf_timeout: float = 15.0
 
     # ── 检索参数 ──
-    faq_bm25_threshold: float = 0.85
+    # FAQ 命中阈值：BM25 原始分 -> 全语料 softmax -> argmax 概率，与该值比较。
+    # 含义是「该 query 在全部候选 FAQ 中独占的概率质量占比」，不是文本相似度。
+    # 0.80 为 2026-10-12 标定后的取值（原 0.85 是先验值），标定过程见
+    # docs/FAQ阈值标定记录.md §3.4。实测：配合槽位校验后正样本召回 97.7%、
+    # 困难负样本误放行 3.7%，且正样本零误拦。
+    # ⚠️ 这两个值必须成对生效：单独下调阈值会把误放行推到 44%。
+    faq_bm25_threshold: float = 0.80
+    # FAQ 命中后的属性槽位一致性校验：「问过期却命中价格」这类答非所问直接转 RAG。
+    faq_slot_guard: bool = True
+    # FAQ 的第二道复核（级联）：BM25 命中 + 槽位校验通过后，再用本地 embedding
+    # 校验「query 与命中的那条问句」是否语义同义，余弦 < 阈值则转 RAG。
+    # 为什么不是在线 embedding：FAQ 是本项目唯一零网络依赖的通道，接 SiliconFlow
+    # 等于把两条腿绑到一根绳上（实测 SF 冷启动建连 42s，超时上限 15s）。
+    # 默认关闭（灰度放量用），开启后降级路径仍在：拿不到模型就放行，不影响可用性。
+    faq_embedding_confirm: bool = False
+    # 复核阈值（余弦相似度）。★ 这是 bge-small-zh-v1.5 口径（离线 96 条语料测算：
+    # 级联后正样本召回 97.7%、困难负样本误放行 0.2%、触发复核率 42.8%），
+    # 换成 bge-m3 或其它模型必须重新标定，见 docs/FAQ接入embedding方案.md §5。
+    faq_embedding_min_score: float = 0.88
     recall_top_k: int = 10
     rerank_top_k: int = 3
-    min_relevant_score: float = 0.05
-    high_confidence_threshold: float = 0.45
+    # 2026-10-14 离线扫描（sweep_minscore.py，180题零LLM）：.05→.03 配合
+    # partial=.03，应答覆盖 127→134（救回 7 道均为块内含正确事实），
+    # 新增到 LLM 的红线题命中块多为正确克制事实（渠道限定/不做外卖等），
+    # .02 档只多救 1 道且放入卤鹅无关弱块，故止于 .03。
+    min_relevant_score: float = 0.03
+    # 高置信门限：2026-10-14 由 0.45 标定为 0.30（180 题冻结集一维扫描：
+    # 召回 0.869→0.916、误放仅 +1，红线题 conf≈0.280 不被触碰，0.30 为
+    # 帕累托点；详见 scripts/evaluation/reports/评估报告_RAGAS.md §三）。
+    # 注意：换 reranker 后端后分数尺度变化，必须重新扫描标定。
+    high_confidence_threshold: float = 0.30
+    # 部分可答通道下界：conf 落在 [partial, high) 且检到有效块时，用克制式
+    # PARTIAL 提示词作答（只答有依据的部分+缺口转人工），低于 partial 才硬兜底。
+    # 2026-10-14 与 min_relevant_score 成对由 .10 下调至 .03（同上扫描依据）
+    partial_confidence_threshold: float = 0.03
     # 双路召回：每路在 PG 内先取的候选池大小（RRF 融合后再截 recall_top_k）
     recall_candidate_limit: int = 50
 

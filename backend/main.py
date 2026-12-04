@@ -40,7 +40,9 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 @app.get("/")
 async def read_root():
-    return FileResponse(str(STATIC_DIR / "index.html"))
+    # 入口 HTML 不做强缓存：前端改版后顾客刷新即可拿到新版（静态资源仍可缓存）
+    return FileResponse(str(STATIC_DIR / "index.html"),
+                        headers={"Cache-Control": "no-cache"})
 
 
 @app.on_event("startup")

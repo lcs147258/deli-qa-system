@@ -164,6 +164,10 @@ class SiliconFlowEmbedder(BaseEmbedder):
         if not settings.sf_api_key:
             raise EmbedderUnavailable(
                 "EMBEDDING_BACKEND=siliconflow 但未配置 SF_API_KEY")
+        # 本机 IPv6 不通时避免建连卡 60s 超时回落（见 backend/core/net.py）
+        from urllib.parse import urlparse
+        from backend.core.net import prefer_ipv4_for_hosts
+        prefer_ipv4_for_hosts([urlparse(settings.sf_base_url).hostname])
         self._model = settings.embedding_sf_model
         self.dim = settings.embedding_dim
         self._timeout = settings.sf_timeout

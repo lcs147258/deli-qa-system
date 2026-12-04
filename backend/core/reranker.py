@@ -120,6 +120,10 @@ class SiliconFlowReranker(BaseReranker):
         settings = get_settings()
         if not settings.sf_api_key:
             raise RuntimeError("RERANK_BACKEND=siliconflow 但未配置 SF_API_KEY")
+        # 本机 IPv6 不通时避免建连卡 60s 超时回落（见 backend/core/net.py）
+        from urllib.parse import urlparse
+        from backend.core.net import prefer_ipv4_for_hosts
+        prefer_ipv4_for_hosts([urlparse(settings.sf_base_url).hostname])
         self._model = settings.rerank_sf_model
         self._client = httpx.Client(
             base_url=settings.sf_base_url.rstrip("/"),
@@ -273,6 +277,72 @@ def retrieve(
 
     return get_reranker().rerank_with_confidence(
         query, parent_candidates, top_k=rerank_top_k, min_score=min_score)
+
+
+def retrieve_multi(
+    query: str,
+    tenant_id: str,
+    course_id: Optional[str] = None,
+    expand_queries: Optional[list[str]] = None,
+    recall_top_k: int = None,
+    rerank_top_k: int = None,
+    min_score: float = None,
+) -> tuple[list[RankedDocument], float]:
+    """多路召回（原 query + 若干改写 query）-> 父块合并去重 -> **只用原 query 精排**。
+
+    改写 query（HyDE 假设文档 / Step-back 基础问题）只用于【扩充召回池】，不参与精排。
+
+    为什么精排必须锚定原 query（2026-10-16 实测归因）：改写文本会把原问题的具体锚点
+    （"外卖"、"隔夜/未售完"）抽象掉，而本库中国标通用段落占比很高，抽象表述与它们更相似。
+    结果是双杀——正确证据块被挤出 top_k，置信度反而被抬到门限之上，
+    形成"conf 0.96 却答错"的高置信错答，置信度门限在这类题上完全失效。
+    实测 8 题：2 题因此换掉正确块（Δconf +0.67 / +0.36），0 题实质受益。
+    """
+    from backend.core.embeddings import EmbedderUnavailable, get_embedder
+    from backend.core.knowledge_base import KnowledgeBaseClient
+
+    settings = get_settings()
+    recall_top_k = recall_top_k if recall_top_k is not None else settings.recall_top_k
+    rerank_top_k = rerank_top_k if rerank_top_k is not None else settings.rerank_top_k
+    min_score = min_score if min_score is not None else settings.min_relevant_score
+
+    kb = KnowledgeBaseClient()
+    parents: dict[str, dict] = {}
+    order: list[str] = []
+
+    def _collect(q: str, tag: str) -> None:
+        try:
+            query_vec = get_embedder().encode_query(q)
+        except EmbedderUnavailable as e:
+            logger.warning("retrieve_multi.embedder_failed_bm25_only",
+                           lane=tag, error=str(e)[:200])
+            query_vec = None
+        hits = kb.hybrid_search(query_text=q, query_embedding=query_vec,
+                                top_k=recall_top_k, tenant_id=tenant_id,
+                                course_id=course_id)
+        promoted = kb.promote_to_parents(hits)
+        logger.info("retrieve_multi.lane", lane=tag, query_preview=q[:40],
+                    children=len(hits), parents=len(promoted))
+        for p in promoted:
+            key = (p.get("metadata") or {}).get("parent_id") or p["content"][:200]
+            if key not in parents:
+                parents[key] = p
+                order.append(key)
+            elif p.get("score", 0.0) > parents[key].get("score", 0.0):
+                parents[key]["score"] = p["score"]
+
+    _collect(query, "original")
+    for i, eq in enumerate(expand_queries or []):
+        if eq and eq.strip() and eq.strip() != query.strip():
+            _collect(eq, f"expand{i}")
+
+    if not parents:
+        logger.info("retrieve_multi.empty", query_preview=query[:50])
+        return [], 0.0
+
+    return get_reranker().rerank_with_confidence(
+        query, [parents[k] for k in order],
+        top_k=rerank_top_k, min_score=min_score)
 
 
 def rerank_parents(

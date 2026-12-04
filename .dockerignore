@@ -1,0 +1,42 @@
+# Docker 构建上下文瘦身：上下文里混进 3.9GB 模型 / 2GB+ 卷数据会拖死 build
+# 构建只需要：backend/ static/ data/ scripts/ requirements.txt
+# 模型权重一律 bind mount（models/、E:/edurag_models），绝不打进镜像层
+
+# ── 大体积 / 非运行时目录 ──
+models
+volumes
+logs
+bert_results
+training
+tmp_trainer
+docs
+data/product_data/*.xlsx
+ai-qa-classroom
+_归档_旧版本文档
+
+# ── 版本控制 / 工具目录 ──
+.git
+.trae
+.workbuddy
+.vscode
+__pycache__
+**/__pycache__
+*.pyc
+
+# ── 密钥（绝不进镜像层）──
+.env
+.env.local
+.env.*.local
+*.secret
+
+# ── 宿主机专用脚本 / 杂项 ──
+启动服务.py
+启动服务.bat
+停止服务.py
+停止服务.bat
+重启服务.bat
+verify_env.py
+requirements-win.txt
+*.log
+web_service_*.log
+菜单产品信息表*.xlsx
